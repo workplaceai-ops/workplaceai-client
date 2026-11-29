@@ -1,19 +1,25 @@
 import { createBrowserRouter } from "react-router-dom";
-import Layout from "@/components/layout/Layout";
-import HomePage from "@/features/home/pages/HomePage";
-import NotFoundPage from "@/features/home/pages/NotFoundPage";
-import PlacesPage from "@/features/places/pages/PlacesPage";
-import PlaceDetailPage from "@/features/places/pages/PlaceDetailPage";
+
+import Layout from "../components/layout/Layout";
+import { DocumentUpload } from "../features/documents";
+
+// Replace this with your actual authentication context.
+const accessToken = "";
 
 export const router = createBrowserRouter([
   {
     path: "/",
     element: <Layout />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: "places", element: <PlacesPage /> },
-      { path: "places/:id", element: <PlaceDetailPage /> },
-      { path: "*", element: <NotFoundPage /> },
+      {
+        path: "team-lead/documents",
+        element: (
+          <DocumentUpload
+            userRole="team_lead"
+            accessToken={accessToken}
+          />
+        ),
+      },
     ],
   },
 ]);
