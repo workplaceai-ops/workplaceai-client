@@ -7,11 +7,12 @@ function normalizeApiBase(value:string){const normalized=value.replace(/\/+$/,''
 const localApiBase=configuredApiBase&&/(localhost|127\.0\.0\.1|\[::1\])/i.test(configuredApiBase);
 const base=import.meta.env.DEV?normalizeApiBase(configuredApiBase||'http://localhost:8000/api/v1'):configuredApiBase&&!localApiBase?normalizeApiBase(configuredApiBase):`${window.location.origin}/api/v1`;
 const GLOBAL_ERROR_EVENT='workmind:global-error';
+const AUTH_EXPIRED_EVENT='workmind:auth-expired';
 function errorMessage(error:unknown):string{if(error instanceof Error)return error.message||error.name;if(typeof error==='string')return error;if(error&&typeof error==='object'&&'message'in error&&typeof error.message==='string')return error.message;return String(error);}
 function reportGlobalError(error:unknown){window.dispatchEvent(new CustomEvent(GLOBAL_ERROR_EVENT,{detail:errorMessage(error)}));}
 let docs:Doc[]=[{id:'d1',filename:'Employee Handbook 2026.pdf',category:'HR',status:'review',size:'2.4 MB',uploaded:'2026-11-29',extracted:{title:'Employee Handbook 2026',effective_date:'2026-01-01',sections:[{heading:'Leave policy',text:'Annual leave entitlements vary by grade.'}],tables:[{name:'Leave days',rows:[['Grade A','24'],['Grade B','20']]}]},markdown:'# Employee Handbook 2026\n\n## Leave policy\nAnnual leave entitlements vary by grade.'},{id:'d2',filename:'IT Security Policy.docx',category:'IT',status:'released',size:'860 KB',uploaded:'2026-11-28',extracted:{title:'IT Security Policy',version:'3.1'},markdown:'# IT Security Policy'}];
 let users:User[]=[{id:'u1',name:'Maya Thomas',email:'maya@demo.com',role:'team_lead',team:'People',active:true},{id:'u2',name:'Arun Nair',email:'arun@demo.com',role:'employee',team:'Technology',active:true},{id:'u3',name:'Admin User',email:'admin@demo.com',role:'admin',team:'',active:true}];
-async function call<T>(path:string,init:RequestInit={}):Promise<T>{try{const token=localStorage.getItem('wm_token');const h=new Headers(init.headers);if(!(init.body instanceof FormData))h.set('Content-Type','application/json');if(token)h.set('Authorization',`Bearer ${token}`);const r=await fetch(base+path,{...init,headers:h});if(!r.ok)throw Error(await r.text()||`HTTP ${r.status}`);return r.status===204?undefined as T:r.json();}catch(error){reportGlobalError(error);throw error;}}
+async function call<T>(path:string,init:RequestInit={}):Promise<T>{try{const token=localStorage.getItem('wm_token');const h=new Headers(init.headers);if(!(init.body instanceof FormData))h.set('Content-Type','application/json');if(token)h.set('Authorization',`Bearer ${token}`);const r=await fetch(base+path,{...init,headers:h});if(!r.ok){const responseText=await r.text();if(r.status===401&&token){localStorage.removeItem('wm_token');localStorage.removeItem('wm_user');window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));}throw Error(responseText||`HTTP ${r.status}`);}return r.status===204?undefined as T:r.json();}catch(error){reportGlobalError(error);throw error;}}
 const api={
 login:async(email:string,password:string)=>{if(demo){let role:Role=email.includes('admin')?'admin':email.includes('lead')?'team_lead':'employee';return{access_token:'demo',user:{id:'demo',name:role==='admin'?'Admin User':role==='team_lead'?'Team Lead':'Employee',email,role,team:'Demo',active:true} as User};}return call<{access_token:string;user:User}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})});},
 listDocs:async()=>demo?docs:call<Doc[]>('/documents'),
@@ -37,13 +38,16 @@ function App(){
     const onReportedError=(event:Event)=>{
       if(event instanceof CustomEvent)G(errorMessage(event.detail));
     };
+    const onAuthExpired=()=>S(null);
     const onRuntimeError=(event:ErrorEvent)=>G(event.message||errorMessage(event.error));
     const onUnhandledRejection=(event:PromiseRejectionEvent)=>G(errorMessage(event.reason));
     window.addEventListener(GLOBAL_ERROR_EVENT,onReportedError);
+    window.addEventListener(AUTH_EXPIRED_EVENT,onAuthExpired);
     window.addEventListener('error',onRuntimeError);
     window.addEventListener('unhandledrejection',onUnhandledRejection);
     return()=>{
       window.removeEventListener(GLOBAL_ERROR_EVENT,onReportedError);
+      window.removeEventListener(AUTH_EXPIRED_EVENT,onAuthExpired);
       window.removeEventListener('error',onRuntimeError);
       window.removeEventListener('unhandledrejection',onUnhandledRejection);
     };
