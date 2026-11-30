@@ -14,7 +14,7 @@ npm run dev
 Production builds always use the API. In local development, demo mode is enabled unless `VITE_DEMO_MODE=false`; demo uploads and edits are not persisted across refresh.
 
 ## FastAPI integration
-Set `VITE_API_BASE_URL` to the deployed API base URL (including `/api/v1`). Production builds require this setting and always use the API; local development can use demo mode by leaving `VITE_DEMO_MODE` unset or setting it to `true`. The API adapter in `src/App.tsx` expects:
+Production builds use the same-origin API at `/api/v1` by default; set `VITE_API_BASE_URL` to override it when the API is hosted elsewhere. A configured `/api` base is normalized to `/api/v1`. Production always uses the API; local development can use demo mode by leaving `VITE_DEMO_MODE` unset or setting it to `true`. The API adapter in `src/App.tsx` expects:
 - POST `/auth/login` -> `{access_token,user}`
 - GET `/documents`
 - POST `/documents/upload` multipart fields `file`, `category`
