@@ -8,11 +8,12 @@ const localApiBase=configuredApiBase&&/(localhost|127\.0\.0\.1|\[::1\])/i.test(c
 const base=import.meta.env.DEV?normalizeApiBase(configuredApiBase||'http://localhost:8000/api/v1'):configuredApiBase&&!localApiBase?normalizeApiBase(configuredApiBase):`${window.location.origin}/api/v1`;
 const GLOBAL_ERROR_EVENT='workmind:global-error';
 const AUTH_EXPIRED_EVENT='workmind:auth-expired';
+class AuthExpiredError extends Error{constructor(){super('Your session expired. Please sign in again.');this.name='AuthExpiredError';}}
 function errorMessage(error:unknown):string{if(error instanceof Error)return error.message||error.name;if(typeof error==='string')return error;if(error&&typeof error==='object'&&'message'in error&&typeof error.message==='string')return error.message;return String(error);}
 function reportGlobalError(error:unknown){window.dispatchEvent(new CustomEvent(GLOBAL_ERROR_EVENT,{detail:errorMessage(error)}));}
 let docs:Doc[]=[{id:'d1',filename:'Employee Handbook 2026.pdf',category:'HR',status:'review',size:'2.4 MB',uploaded:'2026-11-29',extracted:{title:'Employee Handbook 2026',effective_date:'2026-01-01',sections:[{heading:'Leave policy',text:'Annual leave entitlements vary by grade.'}],tables:[{name:'Leave days',rows:[['Grade A','24'],['Grade B','20']]}]},markdown:'# Employee Handbook 2026\n\n## Leave policy\nAnnual leave entitlements vary by grade.'},{id:'d2',filename:'IT Security Policy.docx',category:'IT',status:'released',size:'860 KB',uploaded:'2026-11-28',extracted:{title:'IT Security Policy',version:'3.1'},markdown:'# IT Security Policy'}];
 let users:User[]=[{id:'u1',name:'Maya Thomas',email:'maya@demo.com',role:'team_lead',team:'People',active:true},{id:'u2',name:'Arun Nair',email:'arun@demo.com',role:'employee',team:'Technology',active:true},{id:'u3',name:'Admin User',email:'admin@demo.com',role:'admin',team:'',active:true}];
-async function call<T>(path:string,init:RequestInit={}):Promise<T>{try{const token=localStorage.getItem('wm_token');const h=new Headers(init.headers);if(!(init.body instanceof FormData))h.set('Content-Type','application/json');if(token)h.set('Authorization',`Bearer ${token}`);const r=await fetch(base+path,{...init,headers:h});if(!r.ok){const responseText=await r.text();if(r.status===401&&token){localStorage.removeItem('wm_token');localStorage.removeItem('wm_user');window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));}throw Error(responseText||`HTTP ${r.status}`);}return r.status===204?undefined as T:r.json();}catch(error){reportGlobalError(error);throw error;}}
+async function call<T>(path:string,init:RequestInit={}):Promise<T>{try{const token=localStorage.getItem('wm_token');const h=new Headers(init.headers);if(!(init.body instanceof FormData))h.set('Content-Type','application/json');if(token)h.set('Authorization',`Bearer ${token}`);const r=await fetch(base+path,{...init,headers:h});if(!r.ok){if(r.status===401&&token&&path!=='/auth/login'){localStorage.removeItem('wm_token');localStorage.removeItem('wm_user');window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));throw new AuthExpiredError();}throw Error(await r.text()||`HTTP ${r.status}`);}return r.status===204?undefined as T:r.json();}catch(error){if(!(error instanceof AuthExpiredError))reportGlobalError(error);throw error;}}
 const api={
 login:async(email:string,password:string)=>{if(demo){let role:Role=email.includes('admin')?'admin':email.includes('lead')?'team_lead':'employee';return{access_token:'demo',user:{id:'demo',name:role==='admin'?'Admin User':role==='team_lead'?'Team Lead':'Employee',email,role,team:'Demo',active:true} as User};}return call<{access_token:string;user:User}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})});},
 listDocs:async()=>demo?docs:call<Doc[]>('/documents'),
@@ -28,6 +29,7 @@ chat:async(message:string)=>demo?{answer:'Demo answer: connect this endpoint to 
 function App(){
   const [session,S]=useState<User|null>(null);
   const [globalError,G]=useState('');
+  const [authNotice,A]=useState('');
 
   useEffect(()=>{
     const s=localStorage.getItem('wm_user');
@@ -38,9 +40,9 @@ function App(){
     const onReportedError=(event:Event)=>{
       if(event instanceof CustomEvent)G(errorMessage(event.detail));
     };
-    const onAuthExpired=()=>S(null);
+    const onAuthExpired=()=>{S(null);G('');A('Your session expired. Please sign in again.');};
     const onRuntimeError=(event:ErrorEvent)=>G(event.message||errorMessage(event.error));
-    const onUnhandledRejection=(event:PromiseRejectionEvent)=>G(errorMessage(event.reason));
+    const onUnhandledRejection=(event:PromiseRejectionEvent)=>{if(!(event.reason instanceof AuthExpiredError))G(errorMessage(event.reason));};
     window.addEventListener(GLOBAL_ERROR_EVENT,onReportedError);
     window.addEventListener(AUTH_EXPIRED_EVENT,onAuthExpired);
     window.addEventListener('error',onRuntimeError);
@@ -56,16 +58,18 @@ function App(){
   const login=(u:User,t:string)=>{
     localStorage.setItem('wm_token',t);
     localStorage.setItem('wm_user',JSON.stringify(u));
+    A('');
     S(u);
   };
   const logout=()=>{
     localStorage.removeItem('wm_token');
     localStorage.removeItem('wm_user');
+    A('');
     S(null);
   };
 
   return <>
-    {session?<Shell user={session} logout={logout}/>:<Login onLogin={login}/>}
+    {session?<Shell user={session} logout={logout}/>:<Login onLogin={login} notice={authNotice}/>}
     {globalError&&<div className="global-error-backdrop">
       <section className="global-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="global-error-title">
         <button className="global-error-dismiss" type="button" aria-label="Dismiss error" onClick={()=>G('')}>×</button>
@@ -78,13 +82,13 @@ function App(){
     </div>}
   </>;
 }
-function Login({onLogin}:{onLogin:(u:User,t:string)=>void}){
+function Login({onLogin,notice}:{onLogin:(u:User,t:string)=>void;notice:string}){
   const[email,E]=useState(demo?'lead@demo.com':''),[pw,P]=useState(demo?'demo':''),[err,Er]=useState('');
   return <div className="login"><form className="loginbox" onSubmit={async e=>{e.preventDefault();try{const r=await api.login(email,pw);onLogin(r.user,r.access_token);}catch(x){Er(String(x));}}}>
     <div className="logo"><Bot/></div><small>WORKMIND AI</small><h1>Welcome back</h1><p>Sign in to your workplace knowledge workspace.</p>
     <label>Email<input type="email" value={email} onChange={e=>E(e.target.value)}/></label>
     <label>Password<input type="password" value={pw} onChange={e=>P(e.target.value)}/></label>
-    {err&&<p className="error">{err}</p>}<button className="primary wide">Sign in →</button>
+    {notice&&<p className="error">{notice}</p>}{err&&<p className="error">{err}</p>}<button className="primary wide">Sign in →</button>
     {demo&&<aside>Demo: lead@demo.com · employee@demo.com · admin@demo.com<br/>Any password works while demo mode is enabled.</aside>}
   </form></div>;
 }
