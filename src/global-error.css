@@ -1,0 +1,67 @@
+.global-error-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #151a2bcc;
+}
+
+.global-error-dialog {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: min(80vh, 700px);
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid #f0d7d5;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 20px 70px #0003;
+}
+
+.global-error-dialog h2 {
+  margin: 0 40px 6px 0;
+}
+
+.global-error-dialog p {
+  margin: 0 0 16px;
+  font-size: 12px;
+}
+
+.global-error-dialog pre {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 0 0 20px;
+  padding: 14px;
+  border: 1px solid #f0d7d5;
+  border-radius: 8px;
+  background: #fff8f7;
+  color: #743b37;
+  font: 12px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.global-error-dismiss {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  border: 0;
+  background: transparent;
+  color: #899;
+  font-size: 24px;
+}
+
+.global-error-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 14px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff0ef;
+  color: #c44;
+  font-size: 21px;
+  font-weight: 700;
+}
