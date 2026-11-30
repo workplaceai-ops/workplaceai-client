@@ -1,58 +1,33 @@
-# WorkMind Client
+# WorkMind React frontend
 
-A lightweight WorkMind AI chat frontend. No login, registration, or admin screens.
+Role-based Vite + React + TypeScript UI for:
+- Team Leads: upload documents, view library, inspect extracted content and edit structured JSON, verify and release.
+- Employees: ChatGPT-style workplace Q&A.
+- Admins: create, edit and remove users / assign roles.
 
-## Requirements
-- Node.js 18 or newer
-- npm
-- WorkMind FastAPI backend running
-
-## Local development
-
-From this directory:
-
+## Run
 ```bash
 npm install
+cp .env.example .env
 npm run dev
 ```
+Demo mode is enabled by default. It uses sample in-memory data; uploads and edits are not persisted across refresh.
 
-Open http://localhost:5173.
+## FastAPI integration
+Set `VITE_DEMO_MODE=false` and `VITE_API_BASE_URL` in `.env`. The API adapter in `src/App.tsx` expects:
+- POST `/auth/login` -> `{access_token,user}`
+- GET `/documents`
+- POST `/documents/upload` multipart fields `file`, `category`
+- PATCH `/documents/{id}` with `{extracted: ...}`
+- POST `/documents/{id}/release`
+- DELETE `/documents/{id}`
+- POST `/chat/ask` with `{message}` -> `{answer,sources}`
+- GET `/admin/users`
+- POST `/admin/users`
+- PATCH `/admin/users/{id}`
+- DELETE `/admin/users/{id}`
 
-The Vite development server proxies `/api/*` to `http://127.0.0.1:8001` by default.
-If your local backend uses another address, set `VITE_DEV_API_TARGET` in your environment.
+Adapt the API adapter to the exact routes and response schema in your FastAPI project. Document fields expected by this UI: `id, filename, category, status, size, uploaded, extracted, markdown`. Status values: `review, processing, released, failed`.
 
-## Production build
-
-```bash
-npm install
-npm run build
-```
-
-The production files are written to `dist/`.
-
-In Stage/Live, the frontend calls `/api/v1/chat` on the same host. This relies on the existing
-web-server `/api/` reverse proxy to the FastAPI backend. No backend files or configuration
-are included in this package.
-
-## API contract used by this client
-
-Request:
-
-```json
-{
-  "messages": [
-    { "role": "user", "content": "Hello" }
-  ]
-}
-```
-
-Expected successful response:
-
-```json
-{
-  "response": "Hello! How can I help?",
-  "model": "optional-model-name"
-}
-```
-
-Errors may return a JSON `detail` or `message` field.
+## Security / production notes
+Frontend role guards are not security. FastAPI must enforce roles on every protected endpoint. Only released documents may enter the employee retrieval index. Release should validate reviewed JSON, create chunks/embeddings, index the content, and record who released it and when. Admin changes should be audited. Use proper authentication and secure token handling; demo login is not production authentication.
