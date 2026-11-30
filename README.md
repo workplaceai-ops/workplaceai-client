@@ -11,10 +11,10 @@ npm install
 cp .env.example .env
 npm run dev
 ```
-Demo mode is enabled by default. It uses sample in-memory data; uploads and edits are not persisted across refresh.
+Production builds always use the API. In local development, demo mode is enabled unless `VITE_DEMO_MODE=false`; demo uploads and edits are not persisted across refresh.
 
 ## FastAPI integration
-Set `VITE_DEMO_MODE=false` and `VITE_API_BASE_URL` in `.env`. The API adapter in `src/App.tsx` expects:
+Set `VITE_API_BASE_URL` to the deployed API base URL (including `/api/v1`). Production builds require this setting and always use the API; local development can use demo mode by leaving `VITE_DEMO_MODE` unset or setting it to `true`. The API adapter in `src/App.tsx` expects:
 - POST `/auth/login` -> `{access_token,user}`
 - GET `/documents`
 - POST `/documents/upload` multipart fields `file`, `category`
