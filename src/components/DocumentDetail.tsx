@@ -5,6 +5,7 @@ import type { DocumentDetailData } from "../types";
 import PipelineStepper from "./PipelineStepper";
 import StatusPill from "./StatusPill";
 import ArtifactViewer from "./ArtifactViewer";
+import ChatPublishCard from "./ChatPublishCard";
 import { formatDate } from "./DocumentList";
 
 export default function DocumentDetail() {
@@ -36,11 +37,12 @@ export default function DocumentDetail() {
   }, [load]);
 
   const active = doc ? isActive(doc.status) : false;
+  const indexing = doc?.chat.state === "indexing";
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active && !indexing) return undefined;
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
-  }, [active, load]);
+  }, [active, indexing, load]);
 
   async function reprocess() {
     setActing(true);
@@ -121,6 +123,8 @@ export default function DocumentDetail() {
         <h2>Pipeline</h2>
         <PipelineStepper steps={doc.steps} />
       </section>
+
+      <ChatPublishCard doc={doc} onChanged={load} />
 
       <section className="card">
         <h2>Results</h2>

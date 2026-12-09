@@ -8,6 +8,8 @@ import AuditView from "./views/AuditView";
 import DiscrepancyView from "./views/DiscrepancyView";
 import OriginalView from "./views/OriginalView";
 import JsonView from "./views/JsonView";
+import ChunksView from "./views/ChunksView";
+import ViewBoundary from "./ViewBoundary";
 
 interface Tab {
   key: ArtifactKey;
@@ -29,6 +31,7 @@ const TABS: Tab[] = [
   tab("parser_1", "Docling", (d) => <ParserView data={d} />),
   tab("parser_2", "Marker", (d) => <ParserView data={d} />),
   tab("parser_3", "PyMuPDF", (d) => <ParserView data={d} />),
+  tab("chunks", "Chatbot chunks", (d) => <ChunksView data={d} />),
   tab("original_content", "Original content", (d) => <OriginalView data={d} />),
   tab("user_info", "Input info", null),
 ];
@@ -45,7 +48,8 @@ export default function ArtifactViewer({ docId, artifacts, refreshKey }: Props) 
   const available = TABS.filter((t) => artifacts[t.key]);
   const [active, setActive] = useState<ArtifactKey | null>(null);
   const [mode, setMode] = useState<Mode>("rendered");
-  const [data, setData] = useState<unknown>(null);
+  // The payload is stored together with the tab it belongs to, so a view never receives another tab's data.
+  const [loaded, setLoaded] = useState<{ key: ArtifactKey; data: unknown } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -61,13 +65,13 @@ export default function ArtifactViewer({ docId, artifacts, refreshKey }: Props) 
       .getArtifact(docId, currentKey)
       .then((d) => {
         if (alive) {
-          setData(d);
+          setLoaded({ key: currentKey, data: d });
           setError("");
         }
       })
       .catch((e: unknown) => {
         if (alive) {
-          setData(null);
+          setLoaded(null);
           setError(errorMessage(e));
         }
       })
@@ -81,6 +85,7 @@ export default function ArtifactViewer({ docId, artifacts, refreshKey }: Props) 
 
   const canRender = current.render !== null;
   const showJson = mode === "json" || !canRender;
+  const data = loaded?.key === currentKey ? loaded.data : null; // null while this tab's data is loading
 
   return (
     <div>
@@ -111,8 +116,19 @@ export default function ArtifactViewer({ docId, artifacts, refreshKey }: Props) 
 
       {error && <p className="error">{error}</p>}
       {loading && data === null && <p className="muted">Loading…</p>}
-      {data !== null &&
-        (showJson ? <JsonView data={data} filename={`${docId}_${currentKey}.json`} /> : current.render?.(data))}
+      {data !== null && (
+        <ViewBoundary
+          key={`${currentKey}-${mode}`}
+          fallback={
+            <div>
+              <div className="banner warn">This view could not be displayed. The raw JSON is shown instead.</div>
+              <JsonView data={data} filename={`${docId}_${currentKey}.json`} />
+            </div>
+          }
+        >
+          {showJson ? <JsonView data={data} filename={`${docId}_${currentKey}.json`} /> : current.render?.(data)}
+        </ViewBoundary>
+      )}
     </div>
   );
 }

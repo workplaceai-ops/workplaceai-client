@@ -18,6 +18,14 @@ export interface StepStatus {
   message: string | null;
 }
 
+export interface ChatIndexStatus {
+  state: "none" | "indexing" | "indexed" | "failed";
+  chunks: number;
+  indexed_at: string | null;
+  embedding_model: string | null;
+  error: string | null;
+}
+
 export interface JobStatus {
   doc_id: string;
   status: JobState;
@@ -29,6 +37,7 @@ export interface JobStatus {
   steps: StepStatus[];
   warnings: string[];
   error: string | null;
+  chat: ChatIndexStatus;
 }
 
 export type ArtifactKey =
@@ -40,7 +49,8 @@ export type ArtifactKey =
   | "structure_audit"
   | "content_audit"
   | "discrepancy_report"
-  | "final";
+  | "final"
+  | "chunks";
 
 export interface DocumentDetailData extends JobStatus {
   artifacts: Record<ArtifactKey, boolean>;
@@ -163,6 +173,28 @@ export interface FinalDocument {
   generated_at: string;
 }
 
+export interface ChunkRecord {
+  chunk_id: string;
+  doc_id: string;
+  doc_title: string;
+  document_type: string;
+  section_id: string;
+  section_title: string;
+  heading_path: string[];
+  page_start: number | null;
+  page_end: number | null;
+  chunk_index: number;
+  text: string;
+}
+
+export interface ChunksFile {
+  doc_id: string;
+  embedding_model: string;
+  chunk_count: number;
+  created_at: string;
+  chunks: ChunkRecord[];
+}
+
 /** Which payload type each artifact key returns. */
 export interface ArtifactMap {
   user_info: UserInfoData;
@@ -174,6 +206,7 @@ export interface ArtifactMap {
   content_audit: AuditReport;
   discrepancy_report: DiscrepancyReport;
   final: FinalDocument;
+  chunks: ChunksFile;
 }
 
 export interface HealthResponse {
@@ -183,6 +216,52 @@ export interface HealthResponse {
     url: string;
     models: Record<string, { model: string; installed: boolean }>;
   };
+  chat: {
+    embedding_model: { model: string; installed: boolean };
+    chat_model: { model: string; installed: boolean };
+    qdrant: { mode: "server" | "embedded"; location: string; available: boolean; chunks: number; error?: string };
+    published_documents: number;
+    in_sync: boolean;
+  };
+}
+
+// ---- Phase 2: chatbot ----------------------------------------------------------------
+export interface ChatSource {
+  n: number;
+  chunk_id: string;
+  doc_id: string;
+  doc_title: string;
+  section_title: string;
+  heading_path: string[];
+  page_start: number | null;
+  page_end: number | null;
+  score: number;
+  snippet: string;
+}
+
+export type ChatEvent =
+  | { type: "sources"; sources: ChatSource[] }
+  | { type: "token"; text: string }
+  | { type: "done"; model: string; retrieved: number; elapsed_ms: number }
+  | { type: "error"; message: string };
+
+export interface ChatTurnBody {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatRequestBody {
+  question: string;
+  history: ChatTurnBody[];
+  doc_ids?: string[];
+}
+
+export interface ChatDocument {
+  doc_id: string;
+  title: string;
+  document_type: string;
+  chunks: number;
+  indexed_at: string | null;
 }
 
 export interface UploadInput {
